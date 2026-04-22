@@ -17,3 +17,10 @@ class HandoffData(BaseModel):
     issue_type: str
     issue_description: str
     reason: str
+
+class TechincalOutputGuardRailOutput(BaseModel):
+
+    contains_off_topic: bool
+    contains_billing_data: bool
+    contains_account_data: bool
+    reason: str

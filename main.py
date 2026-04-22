@@ -15,11 +15,16 @@ from agents import (
     SQLiteSession,
     function_tool, 
     RunContextWrapper,
-    InputGuardrailTripwireTriggered
+    InputGuardrailTripwireTriggered,
+    OutputGuardrailTripwireTriggered
 )
-
+from agents.voice import AudioInput, VoicePipeline
 from my_agents.triage_agent import triage_agent
-
+import numpy as np
+import wave
+import io
+from workflow import CustomWorkflow
+import sounddevice as sd
 
 
 @function_tool
@@ -61,7 +66,7 @@ async def paint_history():
                         st.write(message["content"][0]["text"].replace("$", "\$"))
 
 
-asyncio.run(paint_history())
+# asyncio.run(paint_history())
 
 
 async def run_agent(message):
@@ -100,22 +105,79 @@ async def run_agent(message):
         except InputGuardrailTripwireTriggered:
             st.write("I cannot help with this reqeust.")
 
+        except OutputGuardrailTripwireTriggered:
+            st.write("Cant show you that answer.")
+
+# Specialized function for streamlit/python
+def convert_audio(audio_input):
+    audio_data = audio_input.getvalue()
+
+    with wave.open(io.BytesIO(audio_data), "rb") as wave_file:
+        audio_frames = wave_file.readframes(-1)
+
+    return np.frombuffer(audio_frames, dtype=np.int16)
+
+
+async def run_audio_agent(audio_input):
+    with st.chat_message("ai"):
+        status_container = st.status("🎧 Processing voice message...")
+        try: 
+            #1. Run audio into a numpy array
+            audio_array = convert_audio(audio_input)
+            audio = AudioInput(buffer=audio_array)
+            
+            #2 Create custom workflow, which will run a Runner
+            workflow = CustomWorkflow (context=user_account_ctx)
+
+            #3. Create the pipeline
+            pipeline = VoicePipeline(workflow=workflow)
+            status_container.update(label="Running workflow", state="running")
+
+            result = await pipeline.run(audio)
+
+            player = sd.OutputStream(samplerate=24000, channels=1, dtype=np.int16)
+
+            player.start()
+            status_container.update(state="complete")
+
+            async for event in result.stream():
+                if event.type == "voice_stream_event_audio":
+                    player.write(event.data)
+
+
+            
+        
+        except InputGuardrailTripwireTriggered:
+            st.write("I cannot help with this reqeust.")
+
+        except OutputGuardrailTripwireTriggered:
+            st.write("Cant show you that answer.")
 
 
 
-message = st.chat_input(
-    "Write a message for your assistant",
+
+# message = st.chat_input(
+#     "Write a message for your assistant",
+# )
+
+# if message:
+
+#     if "text_placeholder" in st.session_state:
+#         st.session_state["text_placeholder"].empty()
+
+#     if message:
+#         with st.chat_message("human"):
+#             st.write(message)
+#         asyncio.run(run_agent(message))
+
+audio_input = st.audio_input(
+    "Record your message"
 )
 
-if message:
-
-    if "text_placeholder" in st.session_state:
-        st.session_state["text_placeholder"].empty()
-
-    if message:
-        with st.chat_message("human"):
-            st.write(message)
-        asyncio.run(run_agent(message))
+if audio_input:
+    with st.chat_message("human"):
+        st.audio(audio_input)
+    asyncio.run(run_audio_agent(audio_input))
 
 
 with st.sidebar:

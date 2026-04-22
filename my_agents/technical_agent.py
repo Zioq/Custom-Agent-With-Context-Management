@@ -6,6 +6,7 @@ from tools import (
     escalate_to_engineering,
     AgentToolUsageLoggingHooks,
 )
+from output_guardrilas import technical_output_guardrail
 
 
 def dynamic_technical_agent_instructions(
@@ -50,5 +51,8 @@ technical_agent = Agent(
         provide_troubleshooting_steps,
         escalate_to_engineering,
     ],
-     hooks=AgentToolUsageLoggingHooks(),
+    hooks=AgentToolUsageLoggingHooks(),
+    output_guardrails= [
+        technical_output_guardrail
+    ]
 )
